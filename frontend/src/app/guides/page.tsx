@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { guides } from "./content";
+import { guideCover, guides } from "./content";
 
 const title = "Freight Guides | Logistic Copilot";
 const description = "Practical answers on freight documents, shipment tracking, and daily dispatch operations.";
@@ -22,9 +23,19 @@ export default function GuidesPage() {
       <ul className="mt-12 grid gap-5 md:grid-cols-3">
         {guides.map((guide) => (
           <li key={guide.slug}>
-            <Link href={`/guides/${guide.slug}`} className="block h-full rounded-2xl bg-[#112033] p-6 hover:bg-[#172940]">
-              <h2 className="text-xl font-semibold text-white">{guide.title}</h2>
-              <p className="mt-3 leading-relaxed text-slate-300">{guide.description}</p>
+            <Link href={`/guides/${guide.slug}`} className="block h-full overflow-hidden rounded-2xl bg-[#112033] hover:bg-[#172940]">
+              <Image
+                src={guideCover.path(guide.slug)}
+                alt=""
+                width={guideCover.width}
+                height={guideCover.height}
+                unoptimized
+                className="h-auto w-full"
+              />
+              <div className="p-6">
+                <h2 className="text-xl font-semibold text-white">{guide.title}</h2>
+                <p className="mt-3 leading-relaxed text-slate-300">{guide.description}</p>
+              </div>
             </Link>
           </li>
         ))}

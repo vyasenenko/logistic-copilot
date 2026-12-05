@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { absoluteUrl } from "@/constants/site";
-import { guides } from "../content";
+import { guideCover, guides } from "../content";
 
 type GuidePageProps = { params: Promise<{ slug: string }> };
 
@@ -26,7 +27,18 @@ export async function generateMetadata(props: GuidePageProps): Promise<Metadata>
     title,
     description: guide.description,
     alternates: { canonical: url },
-    openGraph: { type: "article", title, description: guide.description, url },
+    openGraph: {
+      type: "article",
+      title,
+      description: guide.description,
+      url,
+      images: [{
+        url: guideCover.path(guide.slug),
+        width: guideCover.width,
+        height: guideCover.height,
+        alt: guide.coverAlt,
+      }],
+    },
   };
 }
 
@@ -43,6 +55,7 @@ export default async function GuidePage(props: GuidePageProps) {
         description: guide.description,
         mainEntityOfPage: url,
         inLanguage: "en-US",
+        image: absoluteUrl(guideCover.path(guide.slug)),
         publisher: { "@type": "Organization", name: "Logistic Copilot", url: absoluteUrl("/") },
       },
       {
@@ -66,6 +79,14 @@ export default async function GuidePage(props: GuidePageProps) {
       </nav>
       <h1 className="text-pretty text-4xl font-semibold leading-tight tracking-tight text-white sm:text-6xl">{guide.title}</h1>
       <p className="mt-7 rounded-2xl bg-[#112033] p-5 text-lg leading-relaxed text-slate-100 sm:p-7">{guide.answer}</p>
+      <Image
+        src={guideCover.path(guide.slug)}
+        alt={guide.coverAlt}
+        width={guideCover.width}
+        height={guideCover.height}
+        unoptimized
+        className="mt-8 h-auto w-full rounded-2xl"
+      />
       {guide.sections.map((section) => (
         <section key={section.heading} className="mt-10">
           <h2 className="text-2xl font-semibold tracking-tight text-white">{section.heading}</h2>

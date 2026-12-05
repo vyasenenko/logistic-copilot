@@ -390,6 +390,10 @@ k8s-buildx-backend: ## Build and push backend (linux/amd64 by default)
 		$(K8S_BUILDX_EXTRA) "$(PROJECT_ROOT)backend" --push
 
 k8s-buildx-frontend: ## Build and push frontend (NEXT_PUBLIC_* from env; Turnstile site key for prod)
+	$(Q)if [ "$(NEXT_PUBLIC_API_URL)" = "https://api.logisticopilot.com" ] && [ -z "$(strip $(NEXT_PUBLIC_TURNSTILE_SITE_KEY))" ]; then \
+		printf '%s\n' 'Production frontend build requires NEXT_PUBLIC_TURNSTILE_SITE_KEY.' >&2; \
+		exit 1; \
+	fi
 	$(call log_info,buildx push $(IMAGE_FRONTEND):$(TAG))
 	$(Q)docker buildx build --platform $(PLATFORM) \
 		--build-arg NEXT_PUBLIC_API_URL=$(NEXT_PUBLIC_API_URL) \

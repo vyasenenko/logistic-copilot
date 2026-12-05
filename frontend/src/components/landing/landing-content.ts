@@ -5,7 +5,7 @@ export const LANDING_NAV = [
   { href: "#workflow", label: "Workflow" },
   { href: "#features", label: "Features" },
   { href: "#extension", label: "Extension" },
-  { href: "#open-source", label: "Open source" },
+  { href: "#open-source", label: "Run it yourself" },
   { href: "#faq", label: "FAQ" },
 ] as const;
 
@@ -41,7 +41,7 @@ export const HERO_BADGE = "AI agent for freight workflow visibility";
 export const HERO_HEADLINE = "AI agent for your freight workspace.";
 
 export const HERO_SUBCOPY =
-  "Logistic Copilot monitors your freight workspace: Outlook threads, shipment statuses, carrier replies, documents, bids, and workflow events. Ask what is happening, what changed, and what needs action — from the dashboard or the Chrome extension.";
+  "Turn Outlook quote requests into trackable loads, match carrier bids, and prepare shipment updates. Your team reviews exceptions and approves sensitive actions.";
 
 export const HERO_PILLS = [
   { title: "Workflow awareness", body: "The agent understands statuses, handoffs, and next steps" },
@@ -167,12 +167,12 @@ export const INTEGRATIONS = [
 ] as const;
 
 export const OPEN_SOURCE_SECTION = {
-  label: "Open source",
-  headline: "Built in the open for logistics teams.",
+  label: "Self-hosted software",
+  headline: "Run Logistic Copilot without a software license fee.",
   subcopy:
-    "Logistic Copilot is open source. Review the code, follow the roadmap, or reach out if you want to run it with your freight workflow.",
+    "Download the code and run it on infrastructure you manage. The MIT license lets you use and adapt the software for your brokerage at no charge. Hosting and any paid AI or connected services are billed by their providers.",
   githubHref: "https://github.com/vyasenenko/logistic-copilot",
-  githubLabel: "View on GitHub",
+  githubLabel: "Get the source code",
   contactEmail: "vyasenenko@gmail.com",
 } as const;
 
@@ -184,6 +184,11 @@ export type FaqItem = {
 };
 
 export const FAQ_ITEMS: FaqItem[] = [
+  {
+    question: "Is Logistic Copilot free to use?",
+    answer:
+      "Yes. You can run Logistic Copilot on your own infrastructure without a software license fee. You cover any costs for hosting, AI usage, and connected services. Access to an existing Logistic Copilot workspace is by invitation.",
+  },
   {
     question: "How do I get access?",
     answer:

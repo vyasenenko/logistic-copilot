@@ -3,14 +3,22 @@ export interface FreightGuide {
   title: string;
   description: string;
   answer: string;
+  coverAlt: string;
   sections: ReadonlyArray<{ heading: string; paragraphs: readonly string[] }>;
   sources: ReadonlyArray<{ label: string; href: string }>;
 }
+
+export const guideCover = {
+  width: 1200,
+  height: 675,
+  path: (slug: string) => `/guides/covers/${slug}.jpg`,
+};
 
 /** All entries in this collection are public. */
 export const guides: readonly FreightGuide[] = [
   {
     slug: "bill-of-lading-vs-proof-of-delivery",
+    coverAlt: "Two freight forms side by side, one with a signature.",
     title: "What is a bill of lading, and how is it different from POD?",
     description: "Learn when to use a bill of lading and proof of delivery, which fields to check, and how to record freight exceptions.",
     answer: "A bill of lading (BOL) records the shipment handed to the carrier and describes what is being transported. Proof of delivery (POD) records what the consignee received. A signed delivery copy of the BOL can serve as the POD when it captures the delivery details.",
@@ -49,6 +57,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "freight-detention",
+    coverAlt: "A truck waits at a loading dock beneath a clock.",
     title: "What is freight detention and how do you document it?",
     description: "Understand freight detention, which timestamps to keep, and how to document a request for waiting time at pickup or delivery.",
     answer: "Freight detention is an accessorial charge for qualifying time a truck waits beyond the free time agreed for a pickup or delivery. The applicable agreement or tariff determines when the clock starts, what time qualifies and which records are required.",
@@ -82,6 +91,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "track-ltl-freight-pro-number",
+    coverAlt: "A barcode label on a pallet in front of a row of loading bays.",
     title: "How do you track LTL freight by PRO number?",
     description: "Find your LTL shipment’s PRO number, check carrier milestones and an estimated delivery date, and know when to request an update.",
     answer: "Enter the carrier’s PRO number in its LTL tracking portal. Check the last confirmed milestone, its timestamp and the estimated delivery date. If the number returns no result or the last update is stale, ask the carrier or broker to confirm the shipment reference and latest scan.",
@@ -118,6 +128,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "truck-ordered-not-used-tonu",
+    coverAlt: "An empty flatbed truck pulls away from an unused loading bay.",
     title: "What is TONU in trucking, and when can you request it?",
     description: "What to check when a booked truck won’t be used, including cancellation timing, the rate confirmation, and the evidence to send.",
     answer: "TONU stands for Truck Ordered Not Used. It is a charge you may request when a truck is booked for a load that is then canceled or never tendered. Check the agreed terms and document where the truck was when the cancellation arrived.",
@@ -149,6 +160,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "freight-invoice-missing-paperwork",
+    coverAlt: "An orange paper clip holds a stack of freight paperwork with a blank top sheet.",
     title: "What paperwork do you need to get a freight invoice processed?",
     description: "What to submit after delivery and how to resolve a missing invoice, unsigned POD, or an incomplete factoring submission.",
     answer: "Start with the recipient’s billing instructions. A freight invoice and a legible, signed delivery record are common requirements. Match the load reference and approved charges, include any required receipts, and submit the package through the designated channel.",
@@ -181,6 +193,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "verify-freight-carrier-before-booking",
+    coverAlt: "A dispatcher holds a checklist in front of a truck at a yard gate.",
     title: "How do you verify a new freight carrier before booking?",
     description: "How to check carrier identity and authority, confirm insurance independently, and record your checks before sending the rate confirmation.",
     answer: "Verify the carrier’s identity, operating authority, and coverage through independent sources before dispatch. Confirm who is authorized to accept the load using a known company contact, then save the date, evidence, and decision with the carrier or load record.",
@@ -213,6 +226,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "logistics-automation-for-freight-brokers",
+    coverAlt: "An envelope, a freight form, and an orange routing marker on a dispatch desk.",
     title: "What is logistics automation, and where should freight brokers start?",
     description: "See what freight brokers can automate in Outlook, from quote intake to shipment updates, and which actions still need approval.",
     answer: "Logistics automation uses software to handle repeatable work such as capturing quote requests, matching carrier replies to loads, and preparing shipment updates. If your team works from email, start by turning incoming rate requests into draft load records an operator can check.",
@@ -243,6 +257,12 @@ export const guides: readonly FreightGuide[] = [
         ],
       },
       {
+        heading: "Can I start with free logistics automation software?",
+        paragraphs: [
+          "Yes. You can download Logistic Copilot and run it on infrastructure you manage without paying a software license fee. Budget for hosting and any AI, mailbox, or TMS services you use. Start with one inbox and measure how much time quote intake saves before expanding the rollout.",
+        ],
+      },
+      {
         heading: "How do I tell whether automation is saving time?",
         paragraphs: [
           "Measure one workflow before and after the pilot. For quote intake, track time from request to usable draft, the share of drafts that need field corrections, and the number of duplicate records. For tracking, track manual check calls and missed or incorrect updates. Expand the pilot when the time saved isn’t offset by extra review or customer corrections.",
@@ -257,6 +277,7 @@ export const guides: readonly FreightGuide[] = [
   },
   {
     slug: "what-is-logistic-copilot-for-freight-brokers",
+    coverAlt: "A dispatch sheet in front of a window looking out onto a freight yard.",
     title: "What is Logistic Copilot for freight brokers?",
     description: "Follow a freight request from Outlook to quote, booking, and shipment updates to see what Logistic Copilot can automate and what your team reviews.",
     answer: "Logistic Copilot is an Outlook-first workspace that helps freight brokers turn emails into trackable loads. It extracts shipment details, matches carrier bids to the right load, prepares customer quotes, and brings documents and status updates into the same record so your team can act on exceptions.",

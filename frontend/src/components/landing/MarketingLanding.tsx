@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -56,7 +57,12 @@ function SectionTitle({ children, className = "" }: { children: ReactNode; class
 }
 
 interface MarketingLandingProps {
-  guides?: ReadonlyArray<{ slug: string; title: string; description: string }>;
+  guides?: ReadonlyArray<{
+    slug: string;
+    title: string;
+    description: string;
+    cover: { src: string; width: number; height: number };
+  }>;
 }
 
 export function MarketingLanding({ guides = [] }: MarketingLandingProps) {
@@ -123,9 +129,9 @@ export function MarketingLanding({ guides = [] }: MarketingLandingProps) {
       <main id="main-content" tabIndex={-1}>
         <section className="bg-[radial-gradient(ellipse_at_top,rgba(27,91,117,0.28),transparent_65%)] px-5 pb-8 pt-16 sm:px-8 sm:pb-12 sm:pt-24 lg:pt-28">
           <div className="mx-auto max-w-5xl text-center">
-            <p className="text-sm font-medium text-cyan-200">AI for freight brokers and dispatch teams</p>
+            <p className="text-sm font-medium text-cyan-200">Free to run on your own infrastructure</p>
             <h1 className="mx-auto mt-5 max-w-4xl text-pretty text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.055em] text-white sm:text-6xl lg:text-[4.75rem]">
-              Know what needs your attention on every load.
+              Free logistics automation for freight brokers.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-pretty text-base leading-relaxed text-slate-300 sm:text-lg">
               {HERO_SUBCOPY}
@@ -140,6 +146,32 @@ export function MarketingLanding({ guides = [] }: MarketingLandingProps) {
         </section>
 
         <LandingProductPreview />
+
+        {guides.length > 0 && (
+          <section aria-labelledby="guides-heading" className="bg-[#0d1a2a] px-5 py-16 sm:px-8 sm:py-24">
+            <div className="mx-auto max-w-6xl">
+              <div className="flex flex-wrap items-end justify-between gap-5">
+                <h2 id="guides-heading" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Freight guides</h2>
+                <Link href="/guides" className="inline-flex items-center gap-2 rounded text-sm font-medium text-cyan-200 hover:underline">
+                  View all articles <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+              <ul className="mt-8 grid gap-6 sm:grid-cols-2">
+                {guides.map((guide) => (
+                  <li key={guide.slug}>
+                    <Link href={`/guides/${guide.slug}`} className="block h-full overflow-hidden rounded-2xl bg-white/[0.04] hover:bg-white/[0.07]">
+                      <Image {...guide.cover} alt="" unoptimized className="h-auto w-full" />
+                      <div className="p-5 sm:p-6">
+                        <h3 className="text-xl font-semibold text-white">{guide.title}</h3>
+                        <p className="mt-2 text-sm leading-relaxed text-slate-300">{guide.description}</p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
 
         {/* Pain — comparison strip */}
         <section className="bg-slate-950/50 px-4 py-16 sm:px-6 lg:px-8">
@@ -374,29 +406,6 @@ export function MarketingLanding({ guides = [] }: MarketingLandingProps) {
             </div>
           </div>
         </section>
-
-        {guides.length > 0 && (
-          <section aria-labelledby="guides-heading" className="bg-[#0d1a2a] px-5 py-16 sm:px-8 sm:py-24">
-            <div className="mx-auto max-w-6xl">
-              <div className="flex flex-wrap items-end justify-between gap-5">
-                <h2 id="guides-heading" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Freight guides</h2>
-                <Link href="/guides" className="inline-flex items-center gap-2 rounded text-sm font-medium text-cyan-200 hover:underline">
-                  All guides <ArrowRight size={16} aria-hidden />
-                </Link>
-              </div>
-              <ul className="mt-8 grid gap-7 md:grid-cols-3">
-                {guides.map((guide) => (
-                  <li key={guide.slug}>
-                    <Link href={`/guides/${guide.slug}`} className="block h-full rounded-2xl bg-white/[0.04] p-5 hover:bg-white/[0.07]">
-                      <h3 className="text-lg font-semibold text-white">{guide.title}</h3>
-                      <p className="mt-2 text-sm leading-relaxed text-slate-300">{guide.description}</p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-        )}
 
         {/* FAQ — minimal list */}
         <section id="faq" className="scroll-mt-24 bg-slate-950/40 px-4 py-20 sm:px-6 lg:px-8">
