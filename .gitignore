@@ -68,3 +68,7 @@ postgres_data/
 *.p12
 id_rsa
 id_ed25519
+
+# Flowtand local data
+.flowtand/
+.flowtand.env

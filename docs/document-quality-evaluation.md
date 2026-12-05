@@ -1,3 +1,14 @@
+---
+title: "Logistic Copilot Document Quality Evaluation"
+tags: [documents, quality]
+group: Operations
+status: current
+source-of-truth: "backend/app/evals/document_quality.py"
+created: 2026-12-05
+updated: 2026-12-05
+owner: "Vitalii Yasenenko"
+---
+
 # Logistic Copilot — Document Quality Evaluation
 
 This layer enables safer `OCR + parsing` improvements without manually checking every change in the booking flow.
@@ -69,11 +80,6 @@ In `expectation`, specify:
 - `missing_enrichment:<field>` — shipment-level enrichment was not applied
 - `conflict_fields ...` — conflict detection did not match expectation
 
-## Next steps
+## Related work
 
-Next sub-stage after synthetic-first:
-
-- connect a local-only real doc corpus outside git
-- add benchmark run on 10–20 anonymized real files
-- extend coverage to `POD`
-- introduce CI threshold gating if needed
+The real-document benchmark (**LC-I2**), extraction coverage (**LC-I4**), and CI quality gates (**LC-I5**) are tracked in the Ideas tab of project **LC** in [Flowtand](https://flowtand.com).

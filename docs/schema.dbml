@@ -1,0 +1,809 @@
+// PostgreSQL layout from backend/app/memory/database.py after init_db().
+// Column settings describe fresh initialization. Older databases can retain SQL defaults from startup patches.
+// ORM defaults are described in comments. Conditional index predicates are shown next to their declarations.
+// API validation and business enums live in backend/app/schemas.py. Foreign keys alone do not enforce permissions.
+
+Table users {
+  // @group: Identity
+  // @purpose: User accounts and email verification state.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - email: Normalized login email with a global unique index. Required in storage.
+  // - name: Display name supplied by the owning workflow. Optional.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'active'.
+  // - email_verified_at: UTC instant the backend verified email ownership. Null means no verification timestamp.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  email varchar(320) [not null]
+  name varchar(255)
+  status varchar(50) [not null]
+  email_verified_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    email [name: 'idx_users_email_unique', unique]
+  }
+}
+
+Table organizations {
+  // @group: Identity
+  // @purpose: Tenant identity and primary company email domain.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - name: Display name supplied by the owning workflow. Required in storage.
+  // - primary_domain: Primary company email domain. Unique across organizations when present. Optional.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'active'.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  name varchar(255) [not null]
+  primary_domain varchar(255)
+  status varchar(50) [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    primary_domain [name: 'idx_organizations_primary_domain_unique', unique]
+  }
+}
+
+Table organization_members {
+  // @group: Identity
+  // @purpose: Membership and role assignments used by API access checks.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - user_id: Member account. Startup adds both user uniqueness and a user/organization unique pair, so a user has at most one membership row. Required in storage.
+  // - organization_id: Tenant identifier used by application scoping. Required in storage.
+  // - role: Application role controlling organization operations. See auth service and router for permission checks. Required in storage. ORM default: 'member'.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'active'.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  user_id uuid [not null]
+  organization_id uuid [not null]
+  role varchar(50) [not null]
+  status varchar(50) [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, organization_id) [name: 'idx_organization_members_user_org_unique', unique]
+    user_id [name: 'idx_organization_members_user_unique', unique]
+  }
+}
+
+Table access_requests {
+  // @group: Identity
+  // @purpose: Public application requests awaiting administrative handling.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - email: Contact address supplied with the access request. Required in storage.
+  // - company_name: Company name submitted by the requester. Required in storage.
+  // - domain: Company email domain when captured. Optional.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'pending'.
+  // - review_notes: Administrator notes on the access request. Optional.
+  // - payload_json: Additional access request context stored as a JSON object. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  email varchar(320) [not null]
+  company_name varchar(255) [not null]
+  domain varchar(255)
+  status varchar(50) [not null]
+  review_notes text
+  payload_json json [not null]
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table invites {
+  // @group: Identity
+  // @purpose: Time-limited invitations to join an organization.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Required in storage.
+  // - email: Address to which the invitation was issued. Required in storage.
+  // - role: Role assigned by the owning workflow. Required in storage. ORM default: 'member'.
+  // - token_hash: Globally unique digest of a service-issued token used for lookup. Required in storage.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'pending'.
+  // - expires_at: UTC instant after which the credential is invalid. Required in storage.
+  // - accepted_at: UTC instant the service accepted the invite. Null while unaccepted.
+  // - created_by_user_id: User who issued the invitation when attributable. Optional.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid [not null]
+  email varchar(320) [not null]
+  role varchar(50) [not null]
+  token_hash varchar(128) [not null, unique]
+  status varchar(50) [not null]
+  expires_at timestamptz [not null]
+  accepted_at timestamptz
+  created_by_user_id uuid
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table auth_sessions {
+  // @group: Identity
+  // @purpose: Revocable user sessions scoped to an organization.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - user_id: User associated with the record. Required in storage.
+  // - organization_id: Tenant identifier used by application scoping. Required in storage.
+  // - token_hash: Globally unique digest of a service-issued token used for lookup. Required in storage.
+  // - expires_at: UTC instant after which the credential is invalid. Required in storage.
+  // - revoked_at: UTC instant the service revoked the token. Null while unrevoked, subject to expiry.
+  // - ip_address: Request source address when captured by the backend. Optional.
+  // - user_agent: Request User-Agent header when available. Optional.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  user_id uuid [not null]
+  organization_id uuid [not null]
+  token_hash varchar(128) [not null, unique]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  ip_address varchar(100)
+  user_agent varchar(500)
+  created_at timestamptz
+}
+
+Table extension_auth_codes {
+  // @group: Identity
+  // @purpose: One-time codes exchanged for Chrome extension sessions.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - user_id: User associated with the record. Required in storage.
+  // - organization_id: Tenant identifier used by application scoping. Required in storage.
+  // - code_hash: Globally unique digest of the one-time exchange code. Required in storage.
+  // - state: State value bound to the browser extension authorization exchange. Required in storage.
+  // - redirect_uri: Redirect destination bound to the issued code and checked by the exchange flow. Required in storage.
+  // - expires_at: UTC instant after which the credential is invalid. Required in storage.
+  // - consumed_at: UTC instant the exchange redeemed the code. Null before use.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  user_id uuid [not null]
+  organization_id uuid [not null]
+  code_hash varchar(128) [not null, unique]
+  state varchar(500) [not null]
+  redirect_uri varchar(1000) [not null]
+  expires_at timestamptz [not null]
+  consumed_at timestamptz
+  created_at timestamptz
+
+  indexes {
+    code_hash [name: 'idx_extension_auth_codes_code_hash_unique', unique]
+  }
+}
+
+Table auth_methods {
+  // @group: Identity
+  // @purpose: Authentication methods and their verification material.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - user_id: User associated with the record. Required in storage.
+  // - method_type: Authentication mechanism, e.g. password. Unique paired with user_id. Required in storage.
+  // - secret_hash: Verification material for the method. Password methods store a salted hash. Optional.
+  // - metadata_json: Method-specific metadata object. Required in storage. ORM default: {}.
+  // - enabled_at: UTC instant when the method was enabled, if recorded. Optional.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  user_id uuid [not null]
+  method_type varchar(50) [not null]
+  secret_hash varchar(500)
+  metadata_json json [not null]
+  enabled_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, method_type) [name: 'idx_auth_methods_user_method_unique', unique]
+  }
+}
+
+Table audit_logs {
+  // @group: Identity
+  // @purpose: Security and administrative audit trail.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - user_id: User associated with the record. Optional.
+  // - event_type: Stable action code written by administrative and authentication workflows. Required in storage.
+  // - actor: Actor label when captured in addition to the user reference. Optional.
+  // - ip_address: Request source address when captured by the backend. Optional.
+  // - user_agent: Request User-Agent header when available. Optional.
+  // - payload_json: Action-specific audit metadata written by the backend. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  user_id uuid
+  event_type varchar(100) [not null]
+  actor varchar(255)
+  ip_address varchar(100)
+  user_agent varchar(500)
+  payload_json json [not null]
+  created_at timestamptz
+}
+
+Table email_connections {
+  // @group: Integrations
+  // @purpose: User and organization mailbox connections with visibility and sync settings.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - user_id: Account owning the mailbox connection. User/provider/mailbox must be unique. Required in storage.
+  // - organization_id: Organization owning the mailbox connection. Organization/provider/mailbox must be unique. Required in storage.
+  // - provider: Mail integration provider identifier. Required in storage. ORM default: 'outlook'.
+  // - mailbox: Outlook mailbox address associated with the record. Required in storage.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'active'.
+  // - visibility_mode: API allow-list is private, shared_ops or metadata_only. Drives mail visibility checks. Required in storage. ORM default: 'private'.
+  // - graph_subscription_id: Microsoft Graph subscription identifier assigned by Graph. Optional.
+  // - subscription_expires_at: Graph subscription expiration instant in UTC. Optional.
+  // - metadata_json: Provider and mailbox settings recorded by the connection workflow. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  user_id uuid [not null]
+  organization_id uuid [not null]
+  provider varchar(50) [not null]
+  mailbox varchar(320) [not null]
+  status varchar(50) [not null]
+  visibility_mode varchar(50) [not null]
+  graph_subscription_id varchar(128)
+  subscription_expires_at timestamptz
+  metadata_json json [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (organization_id, provider, mailbox) [name: 'idx_email_connections_org_provider_mailbox_unique', unique]
+    (user_id, provider, mailbox) [name: 'idx_email_connections_user_provider_mailbox_unique', unique]
+  }
+}
+
+Table organization_outlook_credentials {
+  // @group: Integrations
+  // @purpose: Per-organization Microsoft Graph registration and encrypted credentials.
+  // @implementation: defined by repository ORM and startup DDL
+  // - organization_id: Owning organization and primary key, at most one credentials row per organization.
+  // - tenant_id: Microsoft Entra tenant identifier. Optional.
+  // - client_id: Microsoft Entra application registration identifier. Optional.
+  // - client_secret_encrypted: Encrypted application secret. Null when no secret is configured.
+  // - mailbox: Default organization mailbox. Startup enforces case-insensitive uniqueness for nonblank values. Optional.
+  // - graph_subscription_id: Microsoft Graph subscription identifier assigned by Graph. Optional.
+  // - subscription_expires_at: Graph subscription expiration instant in UTC. Optional.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  organization_id uuid [pk]
+  tenant_id varchar(128)
+  client_id varchar(128)
+  client_secret_encrypted text
+  mailbox varchar(320)
+  graph_subscription_id varchar(128)
+  subscription_expires_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    // PostgreSQL WHERE mailbox IS NOT NULL AND BTRIM(mailbox) <> ''
+    `LOWER(mailbox)` [name: 'idx_org_outlook_mailbox_lower', unique]
+  }
+}
+
+Table organization_tms_integrations {
+  // @group: Integrations
+  // @purpose: Per-organization TMS endpoint, credentials and inbound webhook authentication.
+  // @implementation: defined by repository ORM and startup DDL
+  // - organization_id: Owning organization and primary key, at most one TMS row per organization.
+  // - tms_system: Integration system identifier used by the TMS connector. Required in storage. ORM default: 'generic'.
+  // - base_url: Configured base endpoint for outbound TMS requests. Optional.
+  // - api_key_encrypted: Encrypted credential for outbound TMS requests. Optional.
+  // - inbound_token_hash: Digest used to resolve inbound TMS events to an organization. Globally unique when set. Optional.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'inactive'.
+  // - metadata_json: JSON settings for TMS connector behavior. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  organization_id uuid [pk]
+  tms_system varchar(100) [not null]
+  base_url varchar(500)
+  api_key_encrypted text
+  inbound_token_hash varchar(128) [unique]
+  status varchar(50) [not null]
+  metadata_json json [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    // PostgreSQL WHERE inbound_token_hash IS NOT NULL
+    inbound_token_hash [name: 'idx_org_tms_inbound_token_hash_unique', unique]
+  }
+}
+
+Table email_threads {
+  // @group: Email
+  // @purpose: Correlated Outlook conversations and quote linkage.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - provider: Mail integration provider identifier. Required in storage. ORM default: 'outlook'.
+  // - mailbox: Outlook mailbox address associated with the record. Required in storage.
+  // - provider_thread_id: Provider conversation identifier. Unique with organization, provider and mailbox when present. Optional.
+  // - quote_token: Service-generated correlation token used in freight correspondence, unique per organization when present. Optional.
+  // - subject: Email subject supplied by the mail provider or composed by the sending service. Required in storage.
+  // - normalized_subject: Normalized subject computed for message correlation. Required in storage.
+  // - last_message_at: Latest known email instant in UTC, when the thread has a recorded message time. Optional.
+  // - shipment_ingest_suppressed: Prevents automatic materialization of another shipment from this source thread. Required in storage. ORM default: False.
+  // - shipment_ingest_suppressed_reason: Workflows record the explanation when suppressing shipment intake. Optional.
+  // - shipment_ingest_suppressed_at: UTC instant the backend set source-thread suppression. Optional.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  provider varchar(50) [not null]
+  mailbox varchar(320) [not null]
+  provider_thread_id varchar(255)
+  quote_token varchar(32)
+  subject varchar(500) [not null]
+  normalized_subject varchar(500) [not null]
+  last_message_at timestamptz
+  shipment_ingest_suppressed boolean [not null]
+  shipment_ingest_suppressed_reason varchar(500)
+  shipment_ingest_suppressed_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    // PostgreSQL WHERE provider_thread_id IS NOT NULL
+    (organization_id, provider, mailbox, provider_thread_id) [name: 'idx_email_threads_org_provider_mailbox_thread_unique', unique]
+    // PostgreSQL WHERE quote_token IS NOT NULL
+    (organization_id, quote_token) [name: 'idx_email_threads_org_quote_token_unique', unique]
+    organization_id [name: 'idx_email_threads_organization_id']
+  }
+}
+
+Table email_messages {
+  // @group: Email
+  // @purpose: Stored inbound and outbound messages, including integration payloads.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - thread_id: Internal email thread assigned by the correlation service. Required in storage.
+  // - provider_message_id: Provider message identifier used for deduplication. Unique per organization when present. Optional.
+  // - internet_message_id: RFC email Message-ID used in reply correlation when provided. Optional.
+  // - conversation_id: Provider-supplied conversation identifier, distinct from the internal thread UUID. Optional.
+  // - in_reply_to: Referenced parent RFC Message-ID when available. Optional.
+  // - references_json: JSON array of RFC message identifiers used for reply correlation. Required in storage. ORM default: [].
+  // - sender: Sender email address recorded for the message. Required in storage.
+  // - recipients_json: JSON array of recipient addresses. Required in storage. ORM default: [].
+  // - direction: Inbound or outbound marker set by ingestion or sending. Required in storage.
+  // - subject: Email subject supplied by the mail provider or composed by the sending service. Required in storage.
+  // - body_preview: Stored text preview used in reading and classification. Required in storage. ORM default: ''.
+  // - raw_payload_json: Provider or sending payload with workflow-enriched fields such as attachment metadata. May contain sensitive content. Required in storage. ORM default: {}.
+  // - received_at: UTC message receipt or send instant used for ordering. Optional. ORM default: current UTC time.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  thread_id uuid [not null]
+  provider_message_id varchar(255)
+  internet_message_id varchar(500)
+  conversation_id varchar(255)
+  in_reply_to varchar(500)
+  references_json json [not null]
+  sender varchar(320) [not null]
+  recipients_json json [not null]
+  direction varchar(20) [not null]
+  subject varchar(500) [not null]
+  body_preview text [not null]
+  raw_payload_json json [not null]
+  received_at timestamptz
+  created_at timestamptz
+
+  indexes {
+    // PostgreSQL WHERE provider_message_id IS NOT NULL
+    (organization_id, provider_message_id) [name: 'idx_email_messages_org_provider_message_unique', unique]
+    organization_id [name: 'idx_email_messages_organization_id']
+  }
+}
+
+Table email_triage_items {
+  // @group: Email
+  // @purpose: Classification and operator disposition of inbound email.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - email_message_id: Internal identifier of the source email message. Required in storage.
+  // - thread_id: Internal email thread assigned by the correlation service. Required in storage.
+  // - classification: Application enum EmailTriageClassification in schemas.py: freight_quote_request, carrier_reply, status_or_ops, fraud_or_phishing, noise_or_unhandled, needs_operator_triage. Required in storage.
+  // - confidence: Classification confidence score from the triage service. Required in storage. ORM default: 0.
+  // - reason: Reason supplied by the classification or disposition workflow. Optional.
+  // - recommended_action: Suggested operator action, when triage has a recommendation. Optional.
+  // - resolved_at: UTC resolution instant. Null indicates the item has no recorded resolution.
+  // - resolved_action: Application enum EmailTriageAction in schemas.py: create_shipment, mark_not_shipment, mark_fraud_email, mark_fraud_domain, link_to_existing_shipment. Optional.
+  // - created_shipment_id: Resulting shipment association recorded after the operator action, when applicable. Optional.
+  // - payload_json: Metadata for classification and resolution. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  email_message_id uuid [not null]
+  thread_id uuid [not null]
+  classification varchar(50) [not null]
+  confidence "double precision" [not null]
+  reason varchar(500)
+  recommended_action varchar(100)
+  resolved_at timestamptz
+  resolved_action varchar(100)
+  created_shipment_id uuid
+  payload_json json [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    classification [name: 'idx_email_triage_classification']
+    resolved_at [name: 'idx_email_triage_resolved_at']
+    organization_id [name: 'idx_email_triage_items_organization_id']
+  }
+}
+
+Table fraud_denylist_entries {
+  // @group: Email
+  // @purpose: Organization-level rules for blocking email automation by sender or domain.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - scope: API values sender_email or sender_domain. Determines interpretation of value. Required in storage.
+  // - value: Normalized email address or domain as selected by scope. Required in storage.
+  // - reason: Operator rationale for the deny rule. Optional.
+  // - source_shipment_id: Shipment from which the rule was added, if associated. Optional.
+  // - is_active: Whether the record is available for use in its owning workflow. Required in storage. ORM default: True.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  scope varchar(50) [not null]
+  value varchar(320) [not null]
+  reason varchar(500)
+  source_shipment_id uuid
+  is_active boolean [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (scope, value, is_active) [name: 'idx_fraud_denylist_scope_value_active']
+    organization_id [name: 'idx_fraud_denylist_entries_organization_id']
+  }
+}
+
+Table clients {
+  // @group: Freight
+  // @purpose: Customer contacts and per-client margin inputs.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - name: Display name supplied by the owning workflow. Required in storage.
+  // - email: Customer contact email. Unique within a non-null organization. Required in storage.
+  // - is_active: Whether the record is available for use in its owning workflow. Required in storage. ORM default: True.
+  // - default_margin_percent: Client margin percentage. API write inputs require a non-negative value. Required in storage. ORM default: 0.
+  // - default_margin_floor: Client minimum absolute margin used in pricing. API write inputs require a non-negative value. Required in storage. ORM default: 0.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  name varchar(255) [not null]
+  email varchar(320) [not null]
+  is_active boolean [not null]
+  default_margin_percent "double precision" [not null]
+  default_margin_floor "double precision" [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (organization_id, email) [name: 'idx_clients_org_email_unique', unique]
+    organization_id [name: 'idx_clients_organization_id']
+  }
+}
+
+Table carriers {
+  // @group: Freight
+  // @purpose: Carrier contacts and eligibility data for outreach and evaluation.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - name: Display name supplied by the owning workflow. Required in storage.
+  // - email: Carrier contact email. Startup replaces the ORM global uniqueness constraint with organization/email uniqueness. Required in storage.
+  // - rating: Carrier rating input. API write inputs require a non-negative value. Required in storage. ORM default: 0.
+  // - is_active: Whether the record is available for use in its owning workflow. Required in storage. ORM default: True.
+  // - regions_json: JSON array of configured service regions. Required in storage. ORM default: [].
+  // - equipment_json: JSON array of supported equipment identifiers. Required in storage. ORM default: [].
+  // - metadata_json: JSON carrier settings and additional contact or workflow metadata. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  name varchar(255) [not null]
+  email varchar(320) [not null]
+  rating "double precision" [not null]
+  is_active boolean [not null]
+  regions_json json [not null]
+  equipment_json json [not null]
+  metadata_json json [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (organization_id, email) [name: 'idx_carriers_org_email_unique', unique]
+    organization_id [name: 'idx_carriers_organization_id']
+  }
+}
+
+Table shipments {
+  // @group: Freight
+  // @purpose: Operational record for a freight request, quote and booking.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - client_id: Customer associated with the shipment. May be absent during intake. Optional.
+  // - email_thread_id: Source email chain when the record is tied to a conversation. Optional.
+  // - status: Application enum ShipmentStage in schemas.py: received, parsing, waiting_customer_details, client_acknowledged, outreaching, waiting_bids, evaluating, quoted, awaiting_confirmation, booking_in_progress, booking_failed, booked, expired, declined. Required in storage. ORM default: 'received'.
+  // - quote_token: Service-generated correlation token used in freight correspondence, unique per organization when present. Optional.
+  // - origin: Pickup location extracted from email or supplied by an operator. Null when unknown.
+  // - destination: Delivery location extracted from email or supplied by an operator. Null when unknown.
+  // - pallets: Pallet count. API write inputs require a non-negative integer when present. Optional.
+  // - weight_lb: Shipment weight in pounds. API write inputs require a non-negative value when present. Optional.
+  // - equipment_type: Equipment identifier inferred from intake or supplied by the operator. Optional.
+  // - ready_at: Canonical pickup-ready UTC instant computed when local time can be resolved. Optional.
+  // - ready_at_local: Pickup local wall-clock timestamp without a time zone. Optional.
+  // - ready_at_timezone: IANA time zone for pickup scheduling when resolved. Optional.
+  // - ready_at_offset_minutes: Offset from UTC in minutes for the pickup local time, when known. Optional.
+  // - delivery_at: Canonical delivery UTC instant computed when local time can be resolved. Optional.
+  // - delivery_at_local: Delivery local wall-clock timestamp without a time zone. Optional.
+  // - delivery_at_timezone: IANA time zone for delivery scheduling when resolved. Optional.
+  // - delivery_at_offset_minutes: Offset from UTC in minutes for delivery local time, when known. Optional.
+  // - margin_policy_json: Snapshot of margin inputs used by the shipment pricing workflow. Required in storage. ORM default: {}.
+  // - notes: Free-text shipment instructions and operator notes. Required in storage. ORM default: ''.
+  // - is_archived: Soft archive flag set by the shipment archive workflow. Required in storage. ORM default: False.
+  // - archive_reason_code: Application enum ArchiveReasonCode in schemas.py: duplicate, cancelled, parsed_error, fraud, test, non_delivery_bounce, other. Optional.
+  // - archive_reason_note: Operator explanation complementing the structured archive reason. Optional.
+  // - archived_reason: Legacy archive reason text retained for compatibility. Optional.
+  // - archived_at: UTC archive instant. Null when there is no recorded archive timestamp.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  client_id uuid
+  email_thread_id uuid
+  status varchar(50) [not null]
+  quote_token varchar(32)
+  origin varchar(255)
+  destination varchar(255)
+  pallets integer
+  weight_lb "double precision"
+  equipment_type varchar(100)
+  ready_at timestamptz
+  ready_at_local timestamp
+  ready_at_timezone varchar(64)
+  ready_at_offset_minutes integer
+  delivery_at timestamptz
+  delivery_at_local timestamp
+  delivery_at_timezone varchar(64)
+  delivery_at_offset_minutes integer
+  margin_policy_json json [not null]
+  notes text [not null]
+  is_archived boolean [not null]
+  archive_reason_code varchar(50)
+  archive_reason_note varchar(500)
+  archived_reason varchar(500)
+  archived_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    // PostgreSQL WHERE quote_token IS NOT NULL
+    (organization_id, quote_token) [name: 'idx_shipments_org_quote_token_unique', unique]
+    organization_id [name: 'idx_shipments_organization_id']
+  }
+}
+
+Table carrier_bids {
+  // @group: Freight
+  // @purpose: Carrier price proposals linked to a shipment.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - shipment_id: Internal identifier of the associated freight shipment. Required in storage.
+  // - carrier_id: Carrier to which the system attributed the bid. Required in storage.
+  // - email_message_id: Internal identifier of the source email message. Optional.
+  // - amount: Bid amount in currency units, nullable until amount is known. API intake validates non-negative amounts.
+  // - currency: Currency code attached to the amount. Required in storage. ORM default: 'USD'.
+  // - eta_text: Free-form estimated arrival or availability provided in the bid. Optional.
+  // - status: Lifecycle state set by the owning service. Required in storage. ORM default: 'pending'.
+  // - raw_email: Source text retained for bid interpretation and review. Required in storage. ORM default: ''.
+  // - score_json: Evaluation inputs or scoring output recorded as JSON. Required in storage. ORM default: {}.
+  // - received_at: UTC instant the bid was received or recorded. Optional. ORM default: current UTC time.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  shipment_id uuid [not null]
+  carrier_id uuid [not null]
+  email_message_id uuid
+  amount "double precision"
+  currency varchar(10) [not null]
+  eta_text varchar(255)
+  status varchar(50) [not null]
+  raw_email text [not null]
+  score_json json [not null]
+  received_at timestamptz
+  created_at timestamptz
+
+  indexes {
+    organization_id [name: 'idx_carrier_bids_organization_id']
+  }
+}
+
+Table workflow_events {
+  // @group: Freight
+  // @purpose: Chronological shipment workflow facts used by review, status and detail views.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - shipment_id: Internal identifier of the associated freight shipment. Required in storage.
+  // - event_type: Application event code from WorkflowEventType in schemas.py. Required in storage.
+  // - stage: Shipment stage at event recording, as written by the emitting workflow. Required in storage.
+  // - payload_json: Event-specific audit and projection data. See workflow_event_codec.py for encoding. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  shipment_id uuid [not null]
+  event_type varchar(100) [not null]
+  stage varchar(50) [not null]
+  payload_json json [not null]
+  created_at timestamptz
+
+  indexes {
+    organization_id [name: 'idx_workflow_events_organization_id']
+  }
+}
+
+Table conversations {
+  // @group: Copilot
+  // @purpose: Conversation headers, ownership context and chat metadata.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - organization_id: Tenant identifier used by application scoping. Optional.
+  // - user_id: User associated with the record. Optional.
+  // - title: Title used in Copilot conversation lists. Optional. ORM default: 'New conversation'.
+  // - metadata_json: Conversation-level context and chat settings. Required in storage. ORM default: {}.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+  // - updated_at: Last modification instant in UTC, initialized on creation and maintained by the writer. Optional.
+
+  id uuid [pk]
+  organization_id uuid
+  user_id uuid
+  title varchar(500)
+  metadata_json json [not null]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    organization_id [name: 'idx_conversations_organization_id']
+  }
+}
+
+Table messages {
+  // @group: Copilot
+  // @purpose: Individual chat messages and recorded tool calls.
+  // @implementation: defined by repository ORM and startup DDL
+  // - id: UUID primary key assigned by the service.
+  // - conversation_id: Internal conversation identifier and parent of this chat message. Required in storage.
+  // - role: Application enum Role in schemas.py: user, assistant, system, tool. Required in storage.
+  // - content: Stored text content of the chat message. Required in storage.
+  // - tool_calls_json: Serialized JSON text carrying associated tool calls. Optional. ORM default: '[]'.
+  // - created_at: Creation instant in UTC, assigned by the service. Optional.
+
+  id uuid [pk]
+  conversation_id uuid [not null]
+  role varchar(20) [not null]
+  content text [not null]
+  tool_calls_json text
+  created_at timestamptz
+}
+
+TableGroup Identity {
+  users
+  organizations
+  organization_members
+  access_requests
+  invites
+  auth_sessions
+  extension_auth_codes
+  auth_methods
+  audit_logs
+}
+
+TableGroup Integrations {
+  email_connections
+  organization_outlook_credentials
+  organization_tms_integrations
+}
+
+TableGroup Email {
+  email_threads
+  email_messages
+  email_triage_items
+  fraud_denylist_entries
+}
+
+TableGroup Freight {
+  clients
+  carriers
+  shipments
+  carrier_bids
+  workflow_events
+}
+
+TableGroup Copilot {
+  conversations
+  messages
+}
+
+Ref: organization_members.user_id > users.id
+Ref: organization_members.organization_id > organizations.id
+Ref: invites.organization_id > organizations.id
+Ref: invites.created_by_user_id > users.id
+Ref: auth_sessions.user_id > users.id
+Ref: auth_sessions.organization_id > organizations.id
+Ref: extension_auth_codes.user_id > users.id
+Ref: extension_auth_codes.organization_id > organizations.id
+Ref: auth_methods.user_id > users.id
+Ref: audit_logs.organization_id > organizations.id
+Ref: audit_logs.user_id > users.id
+Ref: email_connections.user_id > users.id
+Ref: email_connections.organization_id > organizations.id
+Ref: organization_outlook_credentials.organization_id - organizations.id
+Ref: organization_tms_integrations.organization_id - organizations.id
+Ref: email_threads.organization_id > organizations.id
+Ref: email_messages.organization_id > organizations.id
+Ref: email_messages.thread_id > email_threads.id
+Ref: email_triage_items.organization_id > organizations.id
+Ref: email_triage_items.email_message_id > email_messages.id
+Ref: email_triage_items.thread_id > email_threads.id
+Ref: email_triage_items.created_shipment_id > shipments.id
+Ref: fraud_denylist_entries.organization_id > organizations.id
+Ref: fraud_denylist_entries.source_shipment_id > shipments.id
+Ref: clients.organization_id > organizations.id
+Ref: carriers.organization_id > organizations.id
+Ref: shipments.organization_id > organizations.id
+Ref: shipments.client_id > clients.id
+Ref: shipments.email_thread_id > email_threads.id
+Ref: carrier_bids.organization_id > organizations.id
+Ref: carrier_bids.shipment_id > shipments.id
+Ref: carrier_bids.carrier_id > carriers.id
+Ref: carrier_bids.email_message_id > email_messages.id
+Ref: workflow_events.organization_id > organizations.id
+Ref: workflow_events.shipment_id > shipments.id
+Ref: conversations.organization_id > organizations.id
+Ref: conversations.user_id > users.id
+Ref: messages.conversation_id > conversations.id

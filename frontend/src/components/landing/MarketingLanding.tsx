@@ -29,9 +29,6 @@ import {
   FINAL_CTA_HEADLINE,
   FINAL_CTA_SUBCOPY,
   FOOTER_TAGLINE,
-  HERO_BADGE,
-  HERO_HEADLINE,
-  HERO_PILLS,
   HERO_SUBCOPY,
   EXTENSION_SECTION,
   INTEGRATIONS,
@@ -58,7 +55,11 @@ function SectionTitle({ children, className = "" }: { children: ReactNode; class
   );
 }
 
-export function MarketingLanding() {
+interface MarketingLandingProps {
+  guides?: ReadonlyArray<{ slug: string; title: string; description: string }>;
+}
+
+export function MarketingLanding({ guides = [] }: MarketingLandingProps) {
   const [hasSession, setHasSession] = useState(false);
   const [sessionChecked, setSessionChecked] = useState(false);
 
@@ -85,15 +86,12 @@ export function MarketingLanding() {
   }, []);
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#07111f] text-slate-100">
-      {/* Ambient background */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-[20%] top-0 h-[55vh] w-[55vw] rounded-full bg-cyan-400/[0.12] blur-[120px]" />
-        <div className="absolute -right-[15%] top-[30%] h-[45vh] w-[45vw] rounded-full bg-amber-300/[0.09] blur-[100px]" />
-        <div className="absolute bottom-0 left-[30%] h-[40vh] w-[40vw] rounded-full bg-violet-500/[0.07] blur-[110px]" />
-      </div>
+    <div className="min-h-screen overflow-x-hidden bg-[#07111f] text-slate-100 [&_a:focus-visible]:outline [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-4 [&_a:focus-visible]:outline-cyan-200 [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-4 [&_button:focus-visible]:outline-cyan-200">
+      <a href="#main-content" className="sr-only z-[60] rounded bg-cyan-100 p-3 text-slate-950 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+        Skip to content
+      </a>
 
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#07111f]/80 backdrop-blur-2xl">
+      <header className="sticky top-0 z-50 bg-[#07111f]/90 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <DashboardLogo className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
@@ -104,13 +102,14 @@ export function MarketingLanding() {
               <a
                 key={item.href}
                 href={item.href}
-                className="text-[11px] font-medium uppercase tracking-[0.18em] text-slate-500 transition hover:text-cyan-100"
+                className="text-sm font-medium text-slate-300 transition hover:text-cyan-100"
               >
                 {item.label}
               </a>
             ))}
           </nav>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+            {guides.length > 0 && <Link href="/guides" className="rounded text-sm text-slate-200 hover:text-cyan-200">Guides</Link>}
             {sessionChecked ? (
               <LandingProductCta
                 hasSession={hasSession}
@@ -121,43 +120,21 @@ export function MarketingLanding() {
         </div>
       </header>
 
-      <main className="relative">
-        {/* Hero */}
-        <section className="relative px-4 pb-20 pt-12 sm:px-6 sm:pb-28 sm:pt-16 lg:px-8">
-          <div className="landing-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[min(520px,70vh)] opacity-80" />
-          <div className="relative mx-auto max-w-6xl">
-            <div className="overflow-hidden rounded-[2rem] border border-white/[0.08] bg-[linear-gradient(145deg,rgba(12,22,38,0.92),rgba(8,18,32,0.88))] shadow-[0_40px_120px_rgba(0,0,0,0.45)] sm:rounded-[2.5rem]">
-              <div className="grid lg:grid-cols-[1.08fr_0.92fr] lg:items-stretch">
-                <div className="border-b border-white/[0.06] p-8 sm:p-10 lg:border-b-0 lg:border-r lg:p-12">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-400/[0.08] px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-100/90">
-                    <Sparkles size={12} />
-                    {HERO_BADGE}
-                  </div>
-                  <h1 className="mt-6 text-[2.35rem] font-semibold leading-[1.08] tracking-[-0.04em] text-slate-50 sm:text-5xl lg:text-[3.25rem]">
-                    {HERO_HEADLINE}
-                  </h1>
-                  <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-400 sm:text-[1.05rem]">{HERO_SUBCOPY}</p>
-                  <ul className="mt-10 grid gap-3 border-t border-white/[0.06] pt-8 sm:grid-cols-2">
-                    {HERO_PILLS.map((pill) => (
-                      <li
-                        key={pill.title}
-                        className="min-w-0 rounded-2xl bg-white/[0.025] p-4 transition duration-300 hover:bg-white/[0.045]"
-                      >
-                        <p className="text-sm font-medium text-slate-200">{pill.title}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">{pill.body}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <section id="sign-in" className="scroll-mt-24 bg-black/20 p-6 sm:p-8 lg:scroll-mt-28 lg:p-10">
-                  {sessionChecked ? (
-                    <LoginPanel hasSession={hasSession} className="border-0 bg-transparent p-0 shadow-none" />
-                  ) : (
-                    <div className="h-full min-h-[280px] animate-pulse rounded-2xl bg-white/[0.04]" />
-                  )}
-                </section>
-              </div>
+      <main id="main-content" tabIndex={-1}>
+        <section className="bg-[radial-gradient(ellipse_at_top,rgba(27,91,117,0.28),transparent_65%)] px-5 pb-8 pt-16 sm:px-8 sm:pb-12 sm:pt-24 lg:pt-28">
+          <div className="mx-auto max-w-5xl text-center">
+            <p className="text-sm font-medium text-cyan-200">AI for freight brokers and dispatch teams</p>
+            <h1 className="mx-auto mt-5 max-w-4xl text-pretty text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.055em] text-white sm:text-6xl lg:text-[4.75rem]">
+              Know what needs your attention on every load.
+            </h1>
+            <p className="mx-auto mt-5 max-w-2xl text-pretty text-base leading-relaxed text-slate-300 sm:text-lg">
+              {HERO_SUBCOPY}
+            </p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+              <LandingProductCta hasSession={hasSession} className="!rounded-full px-6" />
+              <a href="#preview" className="inline-flex items-center gap-2 rounded text-sm font-medium text-slate-200 hover:text-cyan-200">
+                See the product <ArrowRight size={16} aria-hidden />
+              </a>
             </div>
           </div>
         </section>
@@ -165,21 +142,21 @@ export function MarketingLanding() {
         <LandingProductPreview />
 
         {/* Pain — comparison strip */}
-        <section className="border-y border-white/[0.06] bg-slate-950/50 px-4 py-16 sm:px-6 lg:px-8">
+        <section className="bg-slate-950/50 px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl">
             <SectionEyebrow>Why teams switch</SectionEyebrow>
             <SectionTitle>From reactive inbox to proactive freight ops</SectionTitle>
-            <div className="mt-12 space-y-0 divide-y divide-white/[0.06] rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+            <div className="mt-12 space-y-0 divide-y divide-white/[0.06] rounded-2xl bg-white/[0.02]">
               {PAIN_ITEMS.map((item) => (
                 <div
                   key={item.before}
                   className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1.2fr)] sm:items-center sm:gap-6 sm:px-8"
                 >
-                  <p className="text-sm text-slate-500 line-through decoration-slate-600/80">{item.before}</p>
+                  <p className="text-sm text-slate-400 line-through decoration-slate-600/80">{item.before}</p>
                   <ArrowRight size={18} className="hidden shrink-0 text-cyan-300/50 sm:block" aria-hidden />
                   <div>
                     <p className="text-base font-semibold text-cyan-100/95">{item.after}</p>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-500">{item.detail}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-400">{item.detail}</p>
                   </div>
                 </div>
               ))}
@@ -193,7 +170,7 @@ export function MarketingLanding() {
             <div className="lg:sticky lg:top-28 lg:self-start">
               <SectionEyebrow>Core workflow</SectionEyebrow>
               <SectionTitle>Email to booked load</SectionTitle>
-              <p className="mt-4 text-sm leading-relaxed text-slate-500">
+              <p className="mt-4 text-sm leading-relaxed text-slate-400">
                 One continuous loop — no tab hopping between inbox, spreadsheets, and TMS.
               </p>
             </div>
@@ -206,7 +183,7 @@ export function MarketingLanding() {
                   </div>
                   <div className="min-w-0 flex-1 pt-0.5">
                     <h3 className="text-lg font-semibold tracking-tight text-white">{step.title}</h3>
-                    <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-slate-500">{step.body}</p>
+                    <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-slate-400">{step.body}</p>
                     {index < WORKFLOW_STEPS.length - 1 ? (
                       <div className="mt-6 h-px max-w-xs bg-gradient-to-r from-white/10 to-transparent sm:hidden" aria-hidden />
                     ) : null}
@@ -218,7 +195,7 @@ export function MarketingLanding() {
         </section>
 
         {/* Features — bento */}
-        <section id="features" className="scroll-mt-24 border-t border-white/[0.06] px-4 py-20 sm:px-6 lg:px-8">
+        <section id="features" className="scroll-mt-24 px-4 py-20 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl">
             <div className="max-w-2xl">
               <SectionEyebrow>Platform</SectionEyebrow>
@@ -243,7 +220,7 @@ export function MarketingLanding() {
                 return (
                   <div
                     key={feature.title}
-                    className={`group rounded-2xl border border-white/[0.07] bg-white/[0.02] p-6 transition duration-300 hover:border-cyan-300/20 hover:bg-white/[0.04] ${spans} ${isHero ? "sm:p-8" : ""}`}
+                    className={`group rounded-2xl bg-white/[0.02] p-6 transition duration-300 hover:bg-white/[0.04] ${spans} ${isHero ? "sm:p-8" : ""}`}
                   >
                     <Icon
                       size={isHero ? 22 : 18}
@@ -253,7 +230,7 @@ export function MarketingLanding() {
                     <h3 className={`mt-4 font-semibold text-white ${isHero ? "text-xl sm:text-2xl" : "text-base"}`}>
                       {feature.title}
                     </h3>
-                    <p className={`mt-2 leading-relaxed text-slate-500 ${isHero ? "max-w-md text-sm sm:text-base" : "text-sm"}`}>
+                    <p className={`mt-2 leading-relaxed text-slate-400 ${isHero ? "max-w-md text-sm sm:text-base" : "text-sm"}`}>
                       {feature.body}
                     </p>
                   </div>
@@ -265,8 +242,8 @@ export function MarketingLanding() {
 
         {/* Trust — single panel */}
         <section className="px-4 py-20 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] border border-emerald-300/15 bg-[linear-gradient(135deg,rgba(16,185,129,0.08),rgba(8,18,32,0.6))]">
-            <div className="border-b border-white/[0.06] px-8 py-10 sm:px-12">
+          <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[linear-gradient(135deg,rgba(16,185,129,0.08),rgba(8,18,32,0.6))]">
+            <div className="px-8 py-10 sm:px-12">
               <SectionEyebrow>Operator control</SectionEyebrow>
               <p className="mt-3 max-w-xl text-xl font-semibold tracking-tight text-emerald-50/95 sm:text-2xl">
                 Automation with guardrails your team actually trusts
@@ -288,9 +265,9 @@ export function MarketingLanding() {
           id="extension"
           className="scroll-mt-24 px-4 py-20 sm:px-6 lg:px-8"
         >
-          <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] border border-violet-300/15 bg-[linear-gradient(160deg,rgba(139,92,246,0.1),rgba(8,18,32,0.85)_50%,rgba(34,211,238,0.06))]">
+          <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[linear-gradient(160deg,rgba(139,92,246,0.1),rgba(8,18,32,0.85)_50%,rgba(34,211,238,0.06))]">
             <div className="grid lg:grid-cols-2">
-              <div className="p-8 sm:p-12 lg:border-r lg:border-white/[0.06]">
+              <div className="p-8 sm:p-12 ">
                 <SectionEyebrow>{EXTENSION_SECTION.label}</SectionEyebrow>
                 <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">{EXTENSION_SECTION.headline}</h2>
                 <p className="mt-4 text-sm leading-relaxed text-slate-400 sm:text-base">{EXTENSION_SECTION.subcopy}</p>
@@ -304,9 +281,9 @@ export function MarketingLanding() {
                   {EXTENSION_SECTION.installLabel}
                   <ExternalLink size={15} className="opacity-70" aria-hidden />
                 </a>
-                <p className="mt-3 text-xs text-slate-600">{EXTENSION_SECTION.installHint}</p>
+                <p className="mt-3 text-xs text-slate-400">{EXTENSION_SECTION.installHint}</p>
               </div>
-              <div className="border-t border-white/[0.06] bg-black/25 p-8 sm:p-12 lg:border-t-0">
+              <div className="bg-black/25 p-8 sm:p-12 lg:border-t-0">
                 <div className="flex items-center gap-2 text-cyan-100/90">
                   <Sparkles size={18} aria-hidden />
                   <span className="text-xs font-semibold uppercase tracking-[0.2em]">{EXTENSION_SECTION.agentHeadline}</span>
@@ -320,7 +297,7 @@ export function MarketingLanding() {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-8 border-t border-white/[0.06] pt-8">
+                <div className="mt-8 pt-8">
                   <div className="flex items-center gap-2 text-rose-200/90">
                     <ShieldAlert size={18} aria-hidden />
                     <span className="text-xs font-semibold uppercase tracking-[0.2em]">{EXTENSION_SECTION.antiFraudHeadline}</span>
@@ -341,7 +318,7 @@ export function MarketingLanding() {
         </section>
 
         {/* Integrations — inline row */}
-        <section className="border-t border-white/[0.06] px-4 py-16 sm:px-6 lg:px-8">
+        <section className="px-4 py-16 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl">
             <SectionEyebrow>Integrations</SectionEyebrow>
             <div className="mt-8 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
@@ -349,11 +326,11 @@ export function MarketingLanding() {
               <div className="flex flex-col gap-6 sm:flex-row sm:gap-12 lg:gap-16">
                 {INTEGRATIONS.map((item, i) => (
                   <div key={item.title} className="max-w-xs">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-600">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
                       {String(i + 1).padStart(2, "0")}
                     </p>
                     <h3 className="mt-2 text-base font-semibold text-slate-200">{item.title}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{item.body}</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{item.body}</p>
                   </div>
                 ))}
               </div>
@@ -364,9 +341,9 @@ export function MarketingLanding() {
         {/* Open source */}
         <section
           id="open-source"
-          className="scroll-mt-24 border-t border-white/[0.06] px-4 py-20 sm:px-6 lg:px-8"
+          className="scroll-mt-24 px-4 py-20 sm:px-6 lg:px-8"
         >
-          <div className="mx-auto grid max-w-6xl gap-8 rounded-[2rem] border border-cyan-300/15 bg-[linear-gradient(135deg,rgba(34,211,238,0.08),rgba(8,18,32,0.78))] p-8 sm:p-12 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div className="mx-auto grid max-w-6xl gap-8 rounded-[2rem] bg-[linear-gradient(135deg,rgba(34,211,238,0.08),rgba(8,18,32,0.78))] p-8 sm:p-12 lg:grid-cols-[1fr_auto] lg:items-end">
             <div className="max-w-2xl">
               <SectionEyebrow>{OPEN_SOURCE_SECTION.label}</SectionEyebrow>
               <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -398,8 +375,31 @@ export function MarketingLanding() {
           </div>
         </section>
 
+        {guides.length > 0 && (
+          <section aria-labelledby="guides-heading" className="bg-[#0d1a2a] px-5 py-16 sm:px-8 sm:py-24">
+            <div className="mx-auto max-w-6xl">
+              <div className="flex flex-wrap items-end justify-between gap-5">
+                <h2 id="guides-heading" className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Freight guides</h2>
+                <Link href="/guides" className="inline-flex items-center gap-2 rounded text-sm font-medium text-cyan-200 hover:underline">
+                  All guides <ArrowRight size={16} aria-hidden />
+                </Link>
+              </div>
+              <ul className="mt-8 grid gap-7 md:grid-cols-3">
+                {guides.map((guide) => (
+                  <li key={guide.slug}>
+                    <Link href={`/guides/${guide.slug}`} className="block h-full rounded-2xl bg-white/[0.04] p-5 hover:bg-white/[0.07]">
+                      <h3 className="text-lg font-semibold text-white">{guide.title}</h3>
+                      <p className="mt-2 text-sm leading-relaxed text-slate-300">{guide.description}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
         {/* FAQ — minimal list */}
-        <section id="faq" className="scroll-mt-24 border-t border-white/[0.06] bg-slate-950/40 px-4 py-20 sm:px-6 lg:px-8">
+        <section id="faq" className="scroll-mt-24 bg-slate-950/40 px-4 py-20 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[220px_1fr] lg:gap-20">
             <div>
               <SectionEyebrow>FAQ</SectionEyebrow>
@@ -409,7 +409,7 @@ export function MarketingLanding() {
               {FAQ_ITEMS.map((item) => (
                 <div key={item.question} className="py-8 first:pt-0 last:pb-0">
                   <dt className="text-base font-semibold text-slate-100">{item.question}</dt>
-                  <dd className="mt-3 text-sm leading-relaxed text-slate-500">{item.answer}</dd>
+                  <dd className="mt-3 text-sm leading-relaxed text-slate-400">{item.answer}</dd>
                   {item.linkHref ? (
                     <dd className="mt-3">
                       <Link
@@ -429,37 +429,32 @@ export function MarketingLanding() {
 
         {/* Final CTA */}
         <section className="px-4 py-24 sm:px-6 lg:px-8">
-          <div className="relative mx-auto max-w-4xl overflow-hidden rounded-[2.5rem] px-8 py-14 text-center sm:px-14 sm:py-16">
-            <div
-              className="pointer-events-none absolute inset-0 rounded-[2.5rem] border border-cyan-300/20 bg-[linear-gradient(180deg,rgba(34,211,238,0.12),rgba(8,18,32,0.9))]"
-              aria-hidden
-            />
-            <div className="pointer-events-none absolute inset-0 rounded-[2.5rem] landing-grid-bg opacity-40" aria-hidden />
-            <div className="relative">
-              <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-4xl">{FINAL_CTA_HEADLINE}</h2>
-              <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-slate-400 sm:text-base">{FINAL_CTA_SUBCOPY}</p>
-              <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-                {sessionChecked ? (
-                  <LandingProductCta hasSession={hasSession} className="!rounded-full px-6" />
-                ) : null}
-              </div>
-              <p className="mt-8 text-xs text-slate-600">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 rounded-[2rem] bg-[#112033] p-6 sm:p-10 lg:grid-cols-2 lg:gap-16 lg:p-14">
+            <div>
+              <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{FINAL_CTA_HEADLINE}</h2>
+              <p className="mt-4 max-w-md text-slate-300">{FINAL_CTA_SUBCOPY}</p>
+              <p className="mt-6 text-sm text-slate-300">
                 Invited to a workspace?{" "}
-                <Link href="/invite" className="text-cyan-300/80 underline-offset-2 hover:text-cyan-200 hover:underline">
-                  Accept your invite
-                </Link>
+                <Link href="/invite" className="rounded text-cyan-200 underline underline-offset-4">Accept your invite</Link>
               </p>
+            </div>
+            <div id="sign-in" className="scroll-mt-24">
+              {sessionChecked ? (
+                <LoginPanel hasSession={hasSession} className="border-0 bg-transparent p-0 shadow-none" />
+              ) : (
+                <p role="status" className="text-sm text-slate-300">Checking your session…</p>
+              )}
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] px-4 py-12 sm:px-6 lg:px-8">
+      <footer className="px-4 py-12 sm:px-6 lg:px-8">
         <div className="mx-auto flex max-w-6xl flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <DashboardLogo className="mb-4 h-8 w-8 opacity-80" />
             <p className="max-w-sm text-sm text-slate-400">{FOOTER_TAGLINE}</p>
-            <p className="mt-4 text-xs text-slate-600">
+            <p className="mt-4 text-xs text-slate-400">
               © {new Date().getFullYear()} {PRODUCT_DISPLAY_NAME}
             </p>
           </div>
@@ -468,24 +463,24 @@ export function MarketingLanding() {
               href={CHROME_WEB_STORE_LOGISTIC_COPILOT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-slate-500 transition hover:text-slate-200"
+              className="text-slate-400 transition hover:text-slate-200"
             >
               Extension
             </a>
-            <Link href="/privacy-policy" className="text-slate-500 transition hover:text-slate-200">
+            <Link href="/privacy-policy" className="text-slate-400 transition hover:text-slate-200">
               Privacy
             </Link>
             <a
               href={OPEN_SOURCE_SECTION.githubHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-slate-500 transition hover:text-slate-200"
+              className="text-slate-400 transition hover:text-slate-200"
             >
               GitHub
             </a>
             <a
               href={`mailto:${OPEN_SOURCE_SECTION.contactEmail}`}
-              className="text-slate-500 transition hover:text-slate-200"
+              className="text-slate-400 transition hover:text-slate-200"
             >
               Contact
             </a>
