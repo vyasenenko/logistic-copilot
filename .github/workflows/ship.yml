@@ -1,0 +1,89 @@
+name: Ship
+run-name: Ship ${{ github.ref_name }} · ${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - 'release/*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ship-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: ${{ !github.event.deleted }}
+    uses: ./.github/workflows/check.yml
+
+  images:
+    needs: check
+    uses: ./.github/workflows/docker-build.yml
+    permissions:
+      contents: read
+      packages: write
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: kubernetes-ai-agent
+      cancel-in-progress: false
+    env:
+      NS: ai-agent
+      OWNER: ${{ github.repository_owner }}
+      BACKEND_DIGEST: ${{ needs.images.outputs.backend_digest }}
+      FRONTEND_DIGEST: ${{ needs.images.outputs.frontend_digest }}
+    steps:
+      - name: Verify the release branch still points to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          head=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          if [[ "$head" != "$SHA" ]]; then
+            echo "::error::This candidate was superseded. Open the run for the current release branch tip."
+            exit 1
+          fi
+      - name: Configure kubectl
+        env:
+          KUBE_CONFIG: ${{ secrets.PRODUCTION_KUBE_CONFIG }}
+        run: |
+          test -n "$KUBE_CONFIG" || { echo "::error::Set PRODUCTION_KUBE_CONFIG in the production environment."; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG" | base64 --decode > "$HOME/.kube/config"
+      - name: Deploy exact image digests and wait for both rollouts
+        run: |
+          set -euo pipefail
+          for digest in "$BACKEND_DIGEST" "$FRONTEND_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Invalid build digest."; exit 1; }
+          done
+          prefix="ghcr.io/${OWNER,,}/logistic-copilot"
+          for app in backend frontend; do
+            kubectl get -n "$NS" deployment/"$app" >/dev/null
+            kubectl auth can-i patch deployment/"$app" -n "$NS" --quiet
+          done
+          kubectl set image deployment/backend "backend=$prefix-backend@$BACKEND_DIGEST" -n "$NS"
+          kubectl set image deployment/frontend "frontend=$prefix-frontend@$FRONTEND_DIGEST" -n "$NS"
+          kubectl rollout status deployment/backend -n "$NS" --timeout=300s
+          kubectl rollout status deployment/frontend -n "$NS" --timeout=300s
+
+      - name: Verify public endpoints
+        env:
+          API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://api.logisticopilot.com' }}
+          SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || 'https://logisticopilot.com' }}
+        run: |
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 10 "${API_URL%/}/health" >/dev/null
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 10 "${SITE_URL%/}/" >/dev/null
+      - name: Record deployed images
+        run: |
+          {
+            echo "Production rollout and HTTP smoke tests passed."
+            printf '\n- Backend: `%s`\n- Frontend: `%s`\n' "$BACKEND_DIGEST" "$FRONTEND_DIGEST"
+          } >> "$GITHUB_STEP_SUMMARY"

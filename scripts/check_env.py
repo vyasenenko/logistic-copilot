@@ -56,6 +56,7 @@ class Palette:
 class EnvSpec:
     key: str
     default: str = ""
+    assignment: str = ""
     comments: list[str] = field(default_factory=list)
     metadata: dict[str, str] = field(default_factory=dict)
     priority: str | None = None
@@ -200,6 +201,7 @@ def parse_template(path: Path) -> dict[str, EnvSpec]:
             specs[key] = EnvSpec(
                 key=key,
                 default=strip_value(match.group("value")),
+                assignment=match.group("value").strip(),
                 comments=pending_comments[:],
                 metadata=pending_meta.copy(),
                 priority=current_priority,
@@ -258,19 +260,19 @@ def active_provider_keys(values: dict[str, str]) -> list[str]:
     return active
 
 
-def custom_policy_errors(values: dict[str, str]) -> list[str]:
+def custom_policy_errors(values: dict[str, str]) -> list[tuple[str, tuple[str, ...]]]:
     errors: list[str] = []
     if not active_provider_keys(values):
-        errors.append("Set at least one LLM provider key from LLM_PROVIDER_ORDER: DEEPSEEK_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY.")
+        errors.append(("Set at least one LLM provider key from LLM_PROVIDER_ORDER: DEEPSEEK_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY.", ("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY")))
     if boolish(values.get("AUTH_REQUIRE_TURNSTILE")):
         if not values.get("TURNSTILE_SECRET_KEY", "").strip():
-            errors.append("AUTH_REQUIRE_TURNSTILE=true requires TURNSTILE_SECRET_KEY.")
+            errors.append(("AUTH_REQUIRE_TURNSTILE=true requires TURNSTILE_SECRET_KEY.", ("TURNSTILE_SECRET_KEY",)))
         if not values.get("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "").strip():
-            errors.append("AUTH_REQUIRE_TURNSTILE=true requires NEXT_PUBLIC_TURNSTILE_SITE_KEY in the frontend build.")
+            errors.append(("AUTH_REQUIRE_TURNSTILE=true requires NEXT_PUBLIC_TURNSTILE_SITE_KEY in the frontend build.", ("NEXT_PUBLIC_TURNSTILE_SITE_KEY",)))
     if values.get("TMS_BASE_URL", "").strip() and not values.get("TMS_API_KEY", "").strip():
-        errors.append("TMS_BASE_URL is set, but TMS_API_KEY is empty.")
+        errors.append(("TMS_BASE_URL is set, but TMS_API_KEY is empty.", ("TMS_API_KEY",)))
     if values.get("RESEND_API_KEY", "").strip() and not values.get("RESEND_FROM_EMAIL", "").strip():
-        errors.append("RESEND_API_KEY is set, but RESEND_FROM_EMAIL is empty.")
+        errors.append(("RESEND_API_KEY is set, but RESEND_FROM_EMAIL is empty.", ("RESEND_FROM_EMAIL",)))
     return errors
 
 
@@ -286,7 +288,7 @@ def priority_label(spec: EnvSpec) -> str:
     return "unprioritized"
 
 
-def print_item(title: str, keys: list[str], specs: dict[str, EnvSpec], values: dict[str, str], defaults: dict[str, str], color: str, p: Palette) -> None:
+def print_item(title: str, keys: list[str], specs: dict[str, EnvSpec], defaults: dict[str, str], color: str, p: Palette) -> None:
     if not keys:
         return
     print(p.paint(title, color, p.bold))
@@ -304,12 +306,10 @@ def print_item(title: str, keys: list[str], specs: dict[str, EnvSpec], values: d
             badges.append("prod_required")
         if badges:
             print(f"    {p.paint('meta:', p.dim)} {', '.join(badges)}")
-        if spec.metadata.get("example"):
+        if not spec.secret and spec.metadata.get("example"):
             print(f"    {p.paint('example:', p.dim)} {spec.metadata['example']}")
-        if key in defaults:
+        if not spec.secret and key in defaults:
             print(f"    {p.paint('code default:', p.dim)} {defaults[key]}")
-        if key in values and values[key].strip() and not spec.secret:
-            print(f"    {p.paint('current:', p.dim)} {values[key]}")
         for line in spec.comments[:3]:
             if line.startswith("@") or "====" in line:
                 continue
@@ -386,13 +386,13 @@ def main() -> int:
     )
     print(p.paint("-" * 72, p.dim))
 
-    print_item("Missing required keys", missing_required, specs, values, defaults, p.red, p)
-    print_item("Required keys with empty values", required_empty, specs, values, defaults, p.yellow, p)
-    print_item("Required keys still using placeholder/default values", placeholders, specs, values, defaults, p.red, p)
+    print_item("Missing required keys", missing_required, specs, defaults, p.red, p)
+    print_item("Required keys with empty values", required_empty, specs, defaults, p.yellow, p)
+    print_item("Required keys still using placeholder/default values", placeholders, specs, defaults, p.red, p)
 
     if policy_errors:
         print(p.paint("Policy checks", p.red, p.bold))
-        for error in policy_errors:
+        for error, _ in policy_errors:
             print(f"  {p.paint('-', p.red)} {error}")
         print()
 
@@ -413,6 +413,24 @@ def main() -> int:
         for key in extra:
             print(f"  - {key}")
         print()
+
+    policy_keys = {
+        key for _, keys in policy_errors for key in keys
+        if values.get(key, "").strip().lower() in PLACEHOLDER_VALUES
+    }
+    missing = [key for key in specs if key not in values]
+    replace = set(required_empty) | set(placeholders) | (policy_keys & values.keys())
+    for heading, keys in (
+        ("Paste into .env to add missing keys", missing),
+        ("Replace existing .env lines in place", [key for key in specs if key in replace]),
+    ):
+        if keys and args.env.suffix.lower() not in {".yaml", ".yml"}:
+            print(p.paint(heading, p.cyan, p.bold))
+            for key in keys:
+                spec = specs[key]
+                default = spec.assignment if not spec.secret and not is_placeholder(spec.default, spec) else ""
+                print(f"{key}={default}")
+            print()
 
     if hard_fail:
         print(p.paint("Next steps:", p.blue, p.bold))

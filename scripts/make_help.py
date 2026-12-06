@@ -16,16 +16,17 @@ YELLOW = "\033[33m"
 WHITE = "\033[37m"
 
 SECTIONS: list[tuple[str, list[str]]] = [
-    ("Environment", ["doctor", "env-init", "env-check", "env-set"]),
+    ("Environment", ["doctor", "env-init", "env-check", "env-set", "config"]),
     ("Install", ["install", "install-backend", "install-frontend"]),
     ("Docker Build", ["build", "build-nc", "pull"]),
-    ("Docker Lifecycle", ["up", "up-d", "down", "stop", "restart", "restart-%", "rebuild", "destroy"]),
+    ("Docker Lifecycle", ["up", "dev", "down", "up-d", "stop", "restart", "restart-%", "rebuild", "destroy"]),
     ("Observability", ["ps", "status", "logs", "logs-json", "logs-%", "curl-health"]),
     ("Shells And Database", ["shell-backend", "shell-frontend", "psql"]),
     (
         "Quality",
-        ["test", "test-backend", "lint", "lint-backend", "lint-frontend", "format", "format-backend", "ci"],
+        ["test", "test-backend", "test-workflow", "build-frontend", "lint", "lint-backend", "lint-frontend", "format", "format-backend", "check", "ci"],
     ),
+    ("Release", ["ship-preview", "ship"]),
     ("Cleanup", ["clean", "clean-docker"]),
     (
         "Kubernetes",
@@ -96,7 +97,7 @@ def print_header() -> None:
     print(f"    {GREEN}make env-init{RESET}       create .env from the documented template")
     print(f"    {GREEN}make env-check{RESET}      validate required, optional, secret, and placeholder values")
     print(f"    {GREEN}make env-set{RESET}        safely set one value without printing it back")
-    print(f"    {GREEN}make up-d{RESET}           start the local stack")
+    print(f"    {GREEN}make up  {RESET}           start the local stack")
     print()
 
 

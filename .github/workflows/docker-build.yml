@@ -1,27 +1,22 @@
 name: Build and push images
 
 # Images land in GHCR: ghcr.io/<owner>/logistic-copilot-{backend,frontend}
-# Tags: latest (default branch), the git tag for v* pushes, plus sha-<short> on every run.
+# This reusable workflow publishes release candidates after Ship's checks.
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - ".github/workflows/docker-build.yml"
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Extra tag to publish (e.g. v1.2.3); latest/sha tags are always pushed"
-        required: false
-        type: string
+  workflow_call:
+    outputs:
+      backend_digest:
+        value: ${{ jobs.backend.outputs.digest }}
+      frontend_digest:
+        value: ${{ jobs.frontend.outputs.digest }}
 
 env:
   REGISTRY: ghcr.io
 
 jobs:
   backend:
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,13 +37,10 @@ jobs:
         with:
           # Repo name may be mixed case; the action lowercases it for the image ref.
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/logistic-copilot-backend
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=tag
-            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-            type=sha,prefix=sha-
+          tags: type=sha,prefix=sha-,format=long
 
-      - uses: docker/build-push-action@v6
+      - id: image
+        uses: docker/build-push-action@v6
         with:
           context: ./backend
           platforms: linux/amd64
@@ -61,6 +53,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
   frontend:
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -80,13 +74,10 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/logistic-copilot-frontend
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=tag
-            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
-            type=sha,prefix=sha-
+          tags: type=sha,prefix=sha-,format=long
 
-      - uses: docker/build-push-action@v6
+      - id: image
+        uses: docker/build-push-action@v6
         with:
           context: ./frontend
           platforms: linux/amd64

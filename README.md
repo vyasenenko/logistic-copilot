@@ -26,7 +26,7 @@ Install Docker with Compose and run these commands from the repository root.
 make env-init
 # Configure the required values in .env using .env.example as the reference.
 make env-check
-make up-d
+make up
 make ps
 make curl-health
 ```
@@ -38,6 +38,8 @@ make curl-health
 | Interactive API docs | [localhost:8000/docs](http://localhost:8000/docs) |
 | Qdrant dashboard | [localhost:6333/dashboard](http://localhost:6333/dashboard) |
 | MinIO console | [localhost:9001](http://localhost:9001) |
+
+Use `make dev` for hot reload with source mounts. `make env-check` prints copy-ready lines for missing keys and lines to edit in place.
 
 Use the bootstrap owner settings in [the environment template](.env.example) for the first sign-in. Configure an LLM provider key before testing AI workflows. Use `make logs-backend` to investigate backend startup and `make down` to stop the stack while keeping named volumes. Run `make help` for the full command list.
 
@@ -68,9 +70,8 @@ FastAPI and PostgreSQL handle operational records and workflows. Next.js, React,
 With host dependencies installed, run the backend checks from the repository root. The backend package requires Python 3.11 or newer. The frontend container uses Node.js 20.
 
 ```bash
-make install-backend
-make test-backend
-make lint-backend
+make install
+make check
 ```
 
 For frontend work, run these commands in `frontend/`.
@@ -87,7 +88,9 @@ The current `npm run lint` invokes Next.js’s interactive ESLint setup when no 
 
 The homepage and `/guides` are public routes. Add or edit articles in [the guide collection](frontend/src/app/guides/content.ts). Start each guide with a direct answer, then use follow-up questions to organize practical examples and cite the sources. The site uses that collection for the Guides index and sitemap. Set `NEXT_PUBLIC_SITE_URL` to the canonical website origin and `NEXT_PUBLIC_API_URL` to the public API origin before building the frontend. `NEXT_PUBLIC_GA_MEASUREMENT_ID` enables GA4 page-view tracking when configured at build time.
 
-The [image build workflow](.github/workflows/docker-build.yml) publishes backend and frontend images to GitHub Container Registry. The [manual Kubernetes deployment workflow](.github/workflows/k8s-deploy.yml) rolls out an existing image tag. Use the [Kubernetes secret template](k8s/secrets.example.yaml) as a reference and manage deployment secrets separately.
+A push to `release/*` starts checks and image publication for the selected commit, then deploys through the GitHub `production` environment. Start with `make ship-preview RELEASE_ENV=production`, then use `make ship RELEASE_ENV=production` to open the release branch and watch the run. The [Standard](docs/standard.md#production-release-in-logistics-copilot) covers the exact agent commands, GitHub setup and recovery. The existing backend test baseline blocks Ship until Flowtand LC-15 is resolved.
+
+Use the [Kubernetes secret template](k8s/secrets.example.yaml) as a reference and manage deployment secrets separately.
 
 ## References
 

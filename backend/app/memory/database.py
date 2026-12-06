@@ -585,11 +585,12 @@ async def init_db() -> None:
                     text(
                         """
                         INSERT INTO email_connections (
-                            id, user_id, organization_id, provider, mailbox, status, metadata_json, created_at, updated_at
+                            id, user_id, organization_id, provider, mailbox, status,
+                            visibility_mode, metadata_json, created_at, updated_at
                         )
                         VALUES (
                             :new_connection_id, :user_id, :organization_id, 'outlook', :mailbox, 'active',
-                            '{"source":"bootstrap"}'::json, now(), now()
+                            'private', '{"source":"bootstrap"}'::json, now(), now()
                         )
                         ON CONFLICT (organization_id, provider, mailbox) DO UPDATE
                         SET user_id = EXCLUDED.user_id,

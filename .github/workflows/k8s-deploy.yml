@@ -1,51 +1,50 @@
-name: Deploy to Kubernetes
+name: Recover existing production release
 
-# Manual rollout of images already built by "Build and push images".
-# Requires repository secret KUBE_CONFIG: base64 of a kubeconfig with access to the cluster
-#   base64 -i ~/.kube/config | pbcopy      (macOS)
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Image tag to deploy (default: latest)"
-        required: false
-        default: latest
+      backend_digest:
+        description: Previously verified backend digest (sha256:...)
+        required: true
         type: string
-      namespace:
-        description: "Kubernetes namespace"
-        required: false
-        default: ai-agent
+      frontend_digest:
+        description: Previously verified frontend digest (sha256:...)
+        required: true
         type: string
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
     runs-on: ubuntu-latest
+    concurrency:
+      group: kubernetes-ai-agent
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure kubectl
-        run: |
-          mkdir -p "$HOME/.kube"
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > "$HOME/.kube/config"
-          chmod 600 "$HOME/.kube/config"
-          kubectl config current-context
-
-      - name: Set images and wait for rollout
+      - name: Restore the previously verified image pair
         env:
-          NS: ${{ inputs.namespace }}
-          TAG: ${{ inputs.tag }}
+          KUBE_CONFIG: ${{ secrets.PRODUCTION_KUBE_CONFIG }}
           OWNER: ${{ github.repository_owner }}
+          BACKEND_DIGEST: ${{ inputs.backend_digest }}
+          FRONTEND_DIGEST: ${{ inputs.frontend_digest }}
         run: |
           set -euo pipefail
-          # Image refs must be lowercase even when the GitHub owner is not.
-          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          stamp=$(date -u +%FT%TZ)
-          # One patch per deployment: new image + a restart annotation, so redeploying an
-          # unchanged tag (e.g. :latest) still rolls pods and re-pulls the image.
-          for app in backend frontend; do
-            patch=$(printf '{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"%s"}},"spec":{"containers":[{"name":"%s","image":"ghcr.io/%s/logistic-copilot-%s:%s"}]}}}}' \
-              "$stamp" "$app" "$owner" "$app" "$TAG")
-            kubectl patch deployment/"$app" -n "$NS" --type strategic -p "$patch"
+          for digest in "$BACKEND_DIGEST" "$FRONTEND_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Select two valid image digests."; exit 1; }
           done
-          kubectl rollout status deployment/backend -n "$NS" --timeout=300s
-          kubectl rollout status deployment/frontend -n "$NS" --timeout=300s
+          test -n "$KUBE_CONFIG" || { echo "::error::Set PRODUCTION_KUBE_CONFIG in the production environment."; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG" | base64 --decode > "$HOME/.kube/config"
+          prefix="ghcr.io/${OWNER,,}/logistic-copilot"
+          for app in backend frontend; do
+            kubectl get -n ai-agent deployment/"$app" >/dev/null
+            kubectl auth can-i patch deployment/"$app" -n ai-agent --quiet
+          done
+          kubectl set image deployment/backend "backend=$prefix-backend@$BACKEND_DIGEST" -n ai-agent
+          kubectl set image deployment/frontend "frontend=$prefix-frontend@$FRONTEND_DIGEST" -n ai-agent
+          kubectl rollout status deployment/backend -n ai-agent --timeout=300s
+          kubectl rollout status deployment/frontend -n ai-agent --timeout=300s

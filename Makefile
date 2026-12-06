@@ -1,5 +1,5 @@
 # Logistic Copilot - development, environment, Docker, and deployment workflow
-# Usage: make help | make up-d | make restart-backend | V=1 make up
+# Usage: make help | make up | make restart-backend | V=1 make up
 
 PROJECT_ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
@@ -11,8 +11,10 @@ ifneq ($(V),1)
 endif
 
 # Prefer project venv when present (override: make PYTHON=/path/to/python)
-PYTHON ?= $(shell test -x backend/.venv/bin/python && echo backend/.venv/bin/python || echo python3)
+PYTHON ?= $(shell test -x backend/.venv/bin/python && echo "$(PROJECT_ROOT)backend/.venv/bin/python" || echo python3)
 COMPOSE ?= docker compose
+COMPOSE_BASE = $(COMPOSE) -f docker-compose.yaml
+COMPOSE_DEV = $(COMPOSE_BASE) -f docker-compose.dev.yaml
 LOG_TAIL ?= 200
 
 # Compose service names (for restart/logs/shell pattern targets)
@@ -37,14 +39,14 @@ endef
 
 # --- Phony targets ------------------------------------------------------------
 .PHONY: help doctor env-init env-check env-set install install-backend install-frontend \
-	build build-nc pull up up-d down stop restart \
+	build build-nc pull up up-d dev down stop restart \
 	$(addprefix restart-,$(STACK_SERVICES)) \
 	logs logs-json \
 	$(addprefix logs-,$(STACK_SERVICES)) \
 	ps shell-backend shell-frontend psql \
 	rebuild destroy clean clean-docker \
-	test test-backend lint lint-backend lint-frontend \
-	format format-backend ci status curl-health \
+	test test-backend test-workflow build-frontend lint lint-backend lint-frontend \
+	format format-backend config check ci ship ship-preview status curl-health \
 	k8s-vars k8s-context \
 	k8s-buildx-backend k8s-buildx-frontend k8s-buildx-all k8s-release \
 	k8s-apply-namespace k8s-apply-secrets k8s-apply-config k8s-apply-databases \
@@ -130,60 +132,55 @@ install-frontend: ## npm ci in frontend directory
 
 build: ## Build all docker compose images
 	$(call log_info,docker compose build)
-	$(Q)$(COMPOSE) build
+	$(Q)$(COMPOSE_BASE) build
 	$(call log_ok,build finished)
 
 build-nc: ## Build without cache (clean, slower)
 	$(call log_warn,Building without cache — may take a while)
-	$(Q)$(COMPOSE) build --no-cache
+	$(Q)$(COMPOSE_BASE) build --no-cache
 	$(call log_ok,build-nc finished)
 
 pull: ## Pull base images for compose services
 	$(call log_info,docker compose pull)
-	$(Q)$(COMPOSE) pull
+	$(Q)$(COMPOSE_BASE) pull
 	$(call log_ok,pull finished)
 
 # =============================================================================
 # Docker — lifecycle
 # =============================================================================
 
-up: env-check ## Run stack in foreground (logs in terminal; Ctrl+C stops)
-	$(call log_info,Starting stack — foreground attach to compose)
-	$(Q)$(COMPOSE) up --build
-	$(call log_warn,compose up exited)
+up: env-check ## Build and start the isolated stack in the background; wait for readiness.
+	$(Q)$(COMPOSE_BASE) up --build --wait
 
-up-d: env-check ## Build and run stack in background (detached)
-	$(call log_info,Starting stack — detached)
-	$(Q)$(COMPOSE) up -d --build
-	$(call log_ok,Stack running — make ps | make logs | http://localhost:3000)
-	$(Q)$(COMPOSE) ps
+up-d: up ## Compatibility alias for make up.
 
-down: ## Stop and remove containers (named volumes kept)
-	$(call log_info,docker compose down)
-	$(Q)$(COMPOSE) down
-	$(call log_ok,down complete)
+dev: env-check ## Start the stack with source mounts and hot reload; wait for readiness.
+	$(Q)$(COMPOSE_DEV) up --build --wait
+
+down: ## Stop either mode and keep named volumes.
+	$(Q)$(COMPOSE_BASE) down
 
 stop: ## Stop containers only (do not remove)
 	$(call log_info,docker compose stop)
-	$(Q)$(COMPOSE) stop
+	$(Q)$(COMPOSE_BASE) stop
 	$(call log_ok,stop complete)
 
 restart: env-check ## Restart all compose services (no image rebuild)
 	$(call log_info,Restarting all services: $(STACK_SERVICES))
-	$(Q)$(COMPOSE) restart $(STACK_SERVICES)
+	$(Q)$(COMPOSE_BASE) restart $(STACK_SERVICES)
 	$(call log_ok,restart complete)
 
 restart-%: env-check ## Restart one service, e.g. make restart-backend
 	$(call log_info,Restarting service: $*)
-	$(Q)$(COMPOSE) restart $*
+	$(Q)$(COMPOSE_BASE) restart $*
 	$(call log_ok,service $* restarted)
 
 rebuild: env-check ## Full image rebuild and up -d
 	$(call log_warn,Full rebuild + up -d — databases keep data on named volumes)
-	$(Q)$(COMPOSE) build --no-cache
-	$(Q)$(COMPOSE) up -d
+	$(Q)$(COMPOSE_BASE) build --no-cache
+	$(Q)$(COMPOSE_BASE) up -d
 	$(call log_ok,rebuild complete)
-	$(Q)$(COMPOSE) ps
+	$(Q)$(COMPOSE_BASE) ps
 
 destroy: ## Remove containers and volumes (DB and data; CONFIRM=YES skips prompt)
 	$(call log_warn,This runs: docker compose down -v)
@@ -192,7 +189,7 @@ destroy: ## Remove containers and volumes (DB and data; CONFIRM=YES skips prompt
 	else \
 		read -r -p "Type YES to delete volumes: " confirm && [ "$$confirm" = "YES" ] || { echo Aborted.; exit 1; }; \
 	fi
-	$(Q)$(COMPOSE) down -v
+	$(Q)$(COMPOSE_DEV) down -v
 	$(call log_ok,destroy complete — data volumes removed)
 
 # =============================================================================
@@ -201,46 +198,47 @@ destroy: ## Remove containers and volumes (DB and data; CONFIRM=YES skips prompt
 
 ps: ## Container status (docker compose ps -a)
 	$(call log_info,docker compose ps)
-	$(Q)$(COMPOSE) ps -a
+	$(Q)$(COMPOSE_BASE) ps -a
 
-status: env-check ## ps + quick backend /health check (if up)
+status: ## Show containers and probe backend health.
 	$(call log_info,Stack status)
-	$(Q)$(COMPOSE) ps -a
+	$(Q)$(COMPOSE_BASE) ps -a
 	$(Q)printf '\n  \033[1mBackend /health\033[0m → '
-	$(Q)if curl -sf --max-time 2 http://127.0.0.1:8000/health >/dev/null; then \
-		printf '\033[32mOK\033[0m (http://localhost:8000/health)\n'; \
+	$(Q)if endpoint=$$($(COMPOSE_BASE) port backend 8000 2>/dev/null) && \
+		curl -sf --max-time 2 "http://$$endpoint/health" >/dev/null; then \
+		printf '\033[32mOK\033[0m (http://%s/health)\n' "$$endpoint"; \
 	else \
-		printf '\033[33munreachable\033[0m (start with: make up-d)\n'; \
+		printf '\033[33munreachable\033[0m (start with: make up)\n'; \
 	fi
 
-curl-health: ## GET /health from host (backend on port 8000)
-	$(call log_info,curl http://127.0.0.1:8000/health)
-	$(Q)curl -sS -f http://127.0.0.1:8000/health | (command -v jq >/dev/null && jq . || cat -)
+curl-health: ## GET /health using the backend's published port.
+	$(Q)endpoint=$$($(COMPOSE_BASE) port backend 8000) && \
+		curl -fsS --max-time 5 "http://$$endpoint/health"
 	$(Q)printf '\n'
 
 logs: ## Tail logs for all services (line count: LOG_TAIL, default 200)
 	$(call log_info,Tailing all logs — Ctrl+C to stop — tail=$(LOG_TAIL))
-	$(Q)$(COMPOSE) logs -f --tail=$(LOG_TAIL)
+	$(Q)$(COMPOSE_BASE) logs -f --tail=$(LOG_TAIL)
 
 logs-json: ## Like logs, with Docker timestamps (handy for grep)
 	$(call log_info,Tailing all logs with timestamps)
-	$(Q)$(COMPOSE) logs -f --tail=$(LOG_TAIL) -t
+	$(Q)$(COMPOSE_BASE) logs -f --tail=$(LOG_TAIL) -t
 
 logs-%: ## Logs for one service, e.g. make logs-backend LOG_TAIL=500
 	$(call log_info,Tailing logs: $* — tail=$(LOG_TAIL))
-	$(Q)$(COMPOSE) logs -f --tail=$(LOG_TAIL) $*
+	$(Q)$(COMPOSE_BASE) logs -f --tail=$(LOG_TAIL) $*
 
 shell-backend: ## Interactive shell in backend container
 	$(call log_info,exec backend — shell)
-	$(Q)$(COMPOSE) exec backend sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'
+	$(Q)$(COMPOSE_BASE) exec backend sh -c 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'
 
 shell-frontend: ## Interactive shell in frontend container
 	$(call log_info,exec frontend — shell)
-	$(Q)$(COMPOSE) exec frontend sh
+	$(Q)$(COMPOSE_BASE) exec frontend sh
 
 psql: ## psql in postgres (user agent, DB agent_db)
 	$(call log_info,psql agent_db)
-	$(Q)$(COMPOSE) exec postgres psql -U agent -d agent_db
+	$(Q)$(COMPOSE_BASE) exec postgres psql -U agent -d agent_db
 
 # =============================================================================
 # Quality — tests & lint
@@ -273,8 +271,30 @@ format-backend: ## ruff format in backend
 	$(Q)cd backend && $(PYTHON) -m ruff format app tests
 	$(call log_ok,ruff format done)
 
-ci: lint test ## Like CI: lint then test
-	$(call log_ok,ci pipeline finished)
+config: ## Validate both Compose modes against the public environment template.
+	$(Q)$(COMPOSE_BASE) --env-file .env.example config --quiet --no-env-resolution
+	$(Q)$(COMPOSE_DEV) --env-file .env.example config --quiet --no-env-resolution
+
+test-workflow: ## Test the environment checker and ship command.
+	$(Q)$(PYTHON) -m unittest discover -s scripts/tests
+
+build-frontend: ## Build the frontend for production.
+	$(Q)cd frontend && npm run build
+
+check: test test-workflow config build-frontend ## Run backend and workflow tests, validate Compose, and build the frontend.
+
+ci: check ## Run the same verification as GitHub Actions.
+
+ship ship-preview: export RELEASE_ENV := $(RELEASE_ENV)
+ship ship-preview: export RELEASE_REF := $(RELEASE_REF)
+ship ship-preview: export RELEASE_NAME := $(RELEASE_NAME)
+ship ship-preview: export CONFIRM_SHA := $(CONFIRM_SHA)
+
+ship-preview: ## Preview the exact commit and release branch without pushing.
+	$(Q)bash scripts/ship.sh --preview
+
+ship: ## Open a production release branch and watch GitHub Actions; requires RELEASE_ENV=production.
+	$(Q)bash scripts/ship.sh
 
 # =============================================================================
 # Cleanup

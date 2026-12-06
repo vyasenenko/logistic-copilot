@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!pyproject.toml
+!app/
+!app/**
+**/__pycache__
